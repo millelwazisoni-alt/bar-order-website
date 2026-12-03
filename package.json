@@ -14,7 +14,7 @@
   },
   "description": "QR order-and-collect website for event bars (no app download)",
   "engines": {
-    "node": ">=20.12"
+     "node": "24.x"
   },
   "allowScripts": {
     "better-sqlite3@11.10.0": true
