@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><title>Order a drink</title></head><body><main id="app"></main><script src="lib.js"></script><script>
+// Guest page. QR code points to /order.html ; the kiosk screen opens /order.html?kiosk=1
+const kiosk=location.search.includes('kiosk'),cart={};let M,age=false,busy=false,msg='';
+const total=()=>M.items.reduce((s,i)=>s+(cart[i.id]||0)*i.price_cents,0),count=()=>Object.values(cart).reduce((a,b)=>a+b,0);
+function draw(){const t=total(),n=count();
+  $('app').replaceChildren(h('h1',{},M.event),h('p',{class:'muted'},M.bar+' · order and pay here'),
+   M.paused?h('div',{class:'warn'},'Ordering is paused because of high demand. Please order at the bar.'):'',
+   ...M.items.map(i=>h('div',{class:'row'},h('div',{},h('b',{},i.name),h('div',{class:'muted'},money(i.price_cents))),
+     h('div',{class:'qty'},cart[i.id]?h('button',{class:'sm','aria-label':'Remove one',onclick:()=>{if(!--cart[i.id])delete cart[i.id];draw();}},'−'):'',cart[i.id]?h('span',{},String(cart[i.id])):'',
+       h('button',{class:'sm go','aria-label':'Add one',onclick:()=>{cart[i.id]=(cart[i.id]||0)+1;draw();}},'+')))),
+   n?h('label',{class:'age'},h('input',{type:'checkbox',checked:age,onchange:e=>{age=e.target.checked;draw();}}),'I am 18 or older. ID may be checked at collection.'):'',
+   msg?h('div',{class:'warn'},msg):'',
+   h('button',{class:'cta',disabled:!n||!age||busy||M.paused,onclick:submit},n?(kiosk?'Place order ':'Pay ')+money(t):'Add a drink to start'));}
+async function submit(){busy=true;msg='';draw();
+  try{const r=await api('/api/orders',{method:'POST',body:{channel:kiosk?'kiosk':'qr',age_confirmed:true,items:Object.entries(cart).map(([id,qty])=>({id:+id,qty}))}});
+    if(r.payUrl){location=r.payUrl;return;}
+    $('app').replaceChildren(h('h1',{},'Order #'+r.orderNo),h('p',{class:'big'},'Total '+money(r.total_cents)),h('p',{id:'st'},'Tap your card on the card machine to pay.'),h('button',{class:'cta',onclick:()=>location.reload()},'New order'));
+    const iv=setInterval(async()=>{const s=await api('/api/orders/'+r.token).catch(()=>null);
+      if(s&&s.status!=='awaiting_payment'){$('st').textContent='Paid. Watch the board for #'+r.orderNo;clearInterval(iv);setTimeout(()=>location.reload(),15000);}},2000);
+  }catch(e){msg=e.message;busy=false;draw();}}
+api('/api/menu').then(m=>{M=m;draw();});
+</script></body></html>

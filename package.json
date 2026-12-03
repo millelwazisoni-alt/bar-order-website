@@ -1,0 +1,22 @@
+{
+  "name": "bar-orders",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/smoke.js",
+    "qr": "node scripts/make-qr.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "express": "^4.19.2",
+    "qrcode": "^1.5.4"
+  },
+  "description": "QR order-and-collect website for event bars (no app download)",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "allowScripts": {
+    "better-sqlite3@11.10.0": true
+  }
+}
