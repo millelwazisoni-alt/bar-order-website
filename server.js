@@ -20,7 +20,16 @@ const now=()=>new Date().toISOString().replace(/\.\d+Z$/,'Z');
 const paused=()=>db.prepare("select value from settings where key='paused'").get().value==='1';
 const subs=new Set(),ping=()=>subs.forEach(r=>r.write('data: x\n\n'));
 setInterval(()=>subs.forEach(r=>r.write(': ping\n\n')),25000);
-app.get('/api/stream',(q,r)=>{r.set({'Content-Type':'text/event-stream','Cache-Control':'no-cache',Connection:'keep-alive'});r.write('retry: 2000\n\n');subs.add(r);q.on('close',()=>subs.delete(r));});
+app.get('/api/menu',(q,r)=>r.json({
+  ...db.prepare('select e.name event,b.name bar from events e join bars b on b.event_id=e.id where e.id=1').get(),
+  paused: paused(),
+  items: db.prepare(`
+    select id,name,category,price_cents,has_alcohol,image_url
+    from menu_items
+    where active=1 AND has_alcohol=0
+    order by id
+  `).all()
+}));
 
 // Marks a payment paid and releases the order to the bar. Webhooks and staff both call this.
 const markPaid=db.transaction((pid,method,ref)=>{
