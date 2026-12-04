@@ -1,4 +1,62 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><title>Order a drink</title></head><body><main id="app"></main><script src="lib.js"></script><script>
+<!doctype html><html lang="en">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+    <title>Order a drink</title>
+    
+    <style>
+.drink-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  margin: 12px 0;
+  background: #fffaf1;
+  border: 1px solid #e5d7c2;
+  border-radius: 16px;
+}
+
+.drink-image,
+.drink-placeholder {
+  width: 85px;
+  height: 85px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.drink-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8ddca;
+  font-size: 32px;
+}
+
+.drink-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.drink-info b {
+  font-size: 16px;
+  color: #172d26;
+}
+
+.drink-info .price {
+  margin-top: 6px;
+  font-weight: bold;
+  color: #d8752e;
+}
+
+.drink-card .qty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+</style>
+</head><body><main id="app"></main><script src="lib.js"></script><script>
 // Guest page. QR code points to /order.html ; the kiosk screen opens /order.html?kiosk=1
 const kiosk=location.search.includes('kiosk'),cart={};let M,age=false,busy=false,msg='';
 const total=()=>M.items.reduce((s,i)=>s+(cart[i.id]||0)*i.price_cents,0),count=()=>Object.values(cart).reduce((a,b)=>a+b,0);
