@@ -38,6 +38,24 @@ app.get('/api/menu',(q,r)=>r.json({
     where active=1 AND has_alcohol=0
     order by id
   `).all()
+    
+  app.get('/api/refreshments', async (q, r) => {
+  try {
+    const result = await pool.query(`
+      SELECT id, name, category, price_cents, image_url
+      FROM refreshments_catalog
+      WHERE active = TRUE
+      ORDER BY id
+    `);
+
+    r.json({ items: result.rows });
+  } catch (error) {
+    console.error('Refreshments catalogue error:', error);
+    r.status(500).json({
+      error: 'Refreshments catalogue unavailable'
+    });
+  }
+});
 }));
 
 // Marks a payment paid and releases the order to the bar. Webhooks and staff both call this.
