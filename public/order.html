@@ -5,9 +5,23 @@ const total=()=>M.items.reduce((s,i)=>s+(cart[i.id]||0)*i.price_cents,0),count=(
 function draw(){const t=total(),n=count();
   $('app').replaceChildren(h('h1',{},M.event),h('p',{class:'muted'},M.bar+' · order and pay here'),
    M.paused?h('div',{class:'warn'},'Ordering is paused because of high demand. Please order at the bar.'):'',
-   ...M.items.map(i=>h('div',{class:'row'},h('div',{},h('b',{},i.name),h('div',{class:'muted'},money(i.price_cents))),
-     h('div',{class:'qty'},cart[i.id]?h('button',{class:'sm','aria-label':'Remove one',onclick:()=>{if(!--cart[i.id])delete cart[i.id];draw();}},'−'):'',cart[i.id]?h('span',{},String(cart[i.id])):'',
-       h('button',{class:'sm go','aria-label':'Add one',onclick:()=>{cart[i.id]=(cart[i.id]||0)+1;draw();}},'+')))),
+   ...M.items.map(i=>h('div',{class:'drink-card'},
+  i.image_url
+    ? h('img',{class:'drink-image',src:i.image_url,alt:i.name})
+    : h('div',{class:'drink-placeholder'},'🥤'),
+  h('div',{class:'drink-info'},
+    h('b',{},i.name),
+    h('div',{class:'muted'},i.category),
+    h('div',{class:'price'},money(i.price_cents))
+  ),
+  h('div',{class:'qty'},
+    cart[i.id]
+      ? h('button',{class:'sm','aria-label':'Remove one',onclick:()=>{if(!--cart[i.id])delete cart[i.id];draw();}},'−')
+      : '',
+    cart[i.id] ? h('span',{},String(cart[i.id])) : '',
+    h('button',{class:'sm go','aria-label':'Add one',onclick:()=>{cart[i.id]=(cart[i.id]||0)+1;draw();}},'+')
+  )
+)),
    n?h('label',{class:'age'},h('input',{type:'checkbox',checked:age,onchange:e=>{age=e.target.checked;draw();}}),'I am 18 or older. ID may be checked at collection.'):'',
    msg?h('div',{class:'warn'},msg):'',
    h('button',{class:'cta',disabled:!n||!age||busy||M.paused,onclick:submit},n?(kiosk?'Place order ':'Pay ')+money(t):'Add a drink to start'));}
