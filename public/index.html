@@ -1,11 +1,233 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><title>Order drinks without the queue</title></head>
-<body><main><h1>
-  Skip the bar Chaos!!!
-</h1><p class="muted">Order and pay from your phone, then collect at counter.</p>
-<ol><li>Pick your drinks</li><li>Confirm you are 18 or older and pay</li><li>Watch the board for your order number and collect (bring ID)</li></ol>
-<a href="order.html"><button class="cta">Order a drink</button></a>
-<p class="muted">Scanned a QR code at an event? You are already in the right place. Tap the button above.</p>
-  
-<h1>FAMILIE FESTIVAL</h1>
 
-</main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#172d26">
+  <title>Festival Refreshments | Skip the Queue</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f4e8d3;
+      color: #172d26;
+    }
+
+    .hero {
+      min-height: 90vh;
+      padding: 30px 8%;
+      color: #fff4df;
+      background:
+        linear-gradient(
+          90deg,
+          rgba(15,35,28,.95),
+          rgba(15,35,28,.55)
+        ),
+        url("https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1800&q=85")
+        center/cover;
+      display: flex;
+      flex-direction: column;
+    }
+
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: auto;
+    }
+
+    .logo {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 2px;
+    }
+
+    .tag {
+      color: #ff9d45;
+      font-size: 12px;
+      font-weight: bold;
+      letter-spacing: 2px;
+    }
+
+    .hero-content {
+      max-width: 720px;
+      padding: 100px 0;
+    }
+
+    .hero h1 {
+      font-size: clamp(48px, 9vw, 100px);
+      line-height: .95;
+      font-weight: 900;
+      margin: 20px 0;
+      letter-spacing: -4px;
+    }
+
+    .hero h1 span {
+      color: #ff9d45;
+    }
+
+    .hero p {
+      font-size: 18px;
+      line-height: 1.7;
+      max-width: 500px;
+      color: #eee1cc;
+      margin-bottom: 30px;
+    }
+
+    .cta {
+      display: inline-block;
+      background: #ff963f;
+      color: #172d26;
+      padding: 17px 30px;
+      border-radius: 5px;
+      text-decoration: none;
+      font-weight: 900;
+      letter-spacing: 1px;
+      transition: .2s;
+    }
+
+    .cta:hover {
+      background: #ffc078;
+      transform: translateY(-3px);
+    }
+
+    .steps {
+      padding: 75px 8%;
+      text-align: center;
+    }
+
+    .steps h2 {
+      font-size: clamp(28px, 5vw, 46px);
+      margin-bottom: 35px;
+      font-weight: 900;
+    }
+
+    .step-grid {
+      display: grid;
+      grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .step {
+      background: #fffaf0;
+      padding: 30px 20px;
+      border-radius: 12px;
+    }
+
+    .step strong {
+      display: block;
+      font-size: 38px;
+      color: #e77e32;
+      margin-bottom: 12px;
+    }
+
+    .step h3 {
+      margin-bottom: 10px;
+    }
+
+    .step p {
+      color: #68736c;
+      line-height: 1.5;
+    }
+
+    footer {
+      background: #172d26;
+      color: #eee1cc;
+      padding: 25px;
+      text-align: center;
+      font-size: 13px;
+    }
+
+    @media(max-width:650px) {
+      .hero {
+        min-height: 85vh;
+        padding: 25px 7%;
+      }
+
+      .hero h1 {
+        letter-spacing: -2px;
+      }
+
+      .step-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-content {
+        padding: 90px 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <main>
+    <section class="hero">
+
+      <nav>
+        <div class="logo">FESTIVAL REFRESHMENTS</div>
+        <div class="tag">EVENT MODE</div>
+      </nav>
+
+      <div class="hero-content">
+        <div class="tag">GOOD TIMES START HERE</div>
+
+        <h1>
+          GOOD VIBES.<br>
+          <span>ZERO QUEUES.</span>
+        </h1>
+
+        <p>
+          Enjoy every moment of the festival.
+          Order your refreshments from your phone
+          and collect when your order is ready.
+        </p>
+
+        <a href="order.html" class="cta">
+          BROWSE REFRESHMENTS →
+        </a>
+      </div>
+
+    </section>
+
+    <section class="steps">
+      <h2>YOUR FESTIVAL. YOUR MOMENT.</h2>
+
+      <div class="step-grid">
+
+        <div class="step">
+          <strong>01</strong>
+          <h3>CHOOSE</h3>
+          <p>Explore the available refreshments.</p>
+        </div>
+
+        <div class="step">
+          <strong>02</strong>
+          <h3>ORDER</h3>
+          <p>Place your order online.</p>
+        </div>
+
+        <div class="step">
+          <strong>03</strong>
+          <h3>COLLECT</h3>
+          <p>Watch the collection board for your number.</p>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    GOOD MUSIC. GREAT COMPANY. GREAT EXPERIENCES.
+  </footer>
+
+</body>
+</html>
