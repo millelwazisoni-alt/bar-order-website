@@ -25,7 +25,8 @@ CREATE TABLE menu_items (
   category     TEXT NOT NULL,             -- Beer, Spirits, Cocktails, Soft
   price_cents  INTEGER NOT NULL CHECK (price_cents >= 0),
   has_alcohol  INTEGER NOT NULL DEFAULT 1 CHECK (has_alcohol IN (0,1)),
-  active       INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+  active       INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  image_url    TEXT
 );
 
 CREATE TABLE orders (
