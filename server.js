@@ -1,6 +1,15 @@
 // Bar order-and-collect server. Run: npm install && npm start
 try{process.loadEnvFile()}catch(e){} // loads settings from a .env file if present (Node 20.12+)
-const express=require('express'),Database=require('better-sqlite3'),crypto=require('crypto'),fs=require('fs');
+const express=require('express'),
+Database=require('better-sqlite3'),
+crypto=require('crypto'),
+fs=require('fs'),
+{Pool}=require('pg');
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
 const PORT=process.env.PORT||3000,PIN=process.env.STAFF_PIN||'1234',BASE=process.env.BASE_URL||`http://localhost:${PORT}`,PROVIDER=process.env.PAYMENT_PROVIDER||'mock';
 const db=new Database(process.env.DB_FILE||'bar.db');db.pragma('foreign_keys = ON');db.pragma('journal_mode = WAL');
 if(!db.prepare("select 1 from sqlite_master where name='events'").get()){
