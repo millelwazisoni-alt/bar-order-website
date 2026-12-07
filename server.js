@@ -1,133 +1,680 @@
-// Bar order-and-collect server. Run: npm install && npm start
-try{process.loadEnvFile()}catch(e){} // loads settings from a .env file if present (Node 20.12+)
-const express=require('express'),
-Database=require('better-sqlite3'),
-crypto=require('crypto'),
-fs=require('fs'),
-{Pool}=require('pg');
+
+// Millennium Festival refreshments ordering server
+// PostgreSQL / Neon backend
+
+try { process.loadEnvFile(); } catch (e) {}
+
+const express = require('express');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+
+const PORT = process.env.PORT || 3000;
+const PIN = process.env.STAFF_PIN || '1234';
+const BASE = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const PROVIDER = process.env.PAYMENT_PROVIDER || 'mock';
+
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing. Configure it in your environment.');
+}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
 });
-const PORT=process.env.PORT||3000,PIN=process.env.STAFF_PIN||'1234',BASE=process.env.BASE_URL||`http://localhost:${PORT}`,PROVIDER=process.env.PAYMENT_PROVIDER||'mock';
-const db=new Database(process.env.DB_FILE||'bar.db');db.pragma('foreign_keys = ON');db.pragma('journal_mode = WAL');
-if(!db.prepare("select 1 from sqlite_master where name='events'").get()){
-  db.exec(fs.readFileSync(__dirname+'/schema.sql','utf8'));
-  db.prepare("insert into events(id,name,event_date) values(1,?,date('now'))").run(process.env.EVENT_NAME||'My Event');
-  db.prepare("insert into bars(id,event_id,name) values(1,1,?)").run(process.env.BAR_NAME||'Bar 1');
-  const ins=db.prepare("insert into menu_items(event_id,name,category,price_cents,has_alcohol) values(1,?,?,?,?)");
-  // EDIT YOUR MENU HERE (name, category, price in cents, 1 = alcohol). Only read on first run.
-  [['Lager 440ml','Beer',4500,1],['Craft Pale Ale','Beer',6000,1],['Cider','Beer',5000,1],['Gin & tonic','Spirits',6500,1],['Water 500ml','Soft',2000,0]].forEach(m=>ins.run(...m));
-}
-const app=express();app.use(express.json({limit:'20kb'}));
-app.disable('x-powered-by');
-app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});
-  if(BASE.startsWith('https'))r.set('Strict-Transport-Security','max-age=15552000');
-  if(q.path.startsWith('/api/'))r.set('Cache-Control','no-store');n();});
-const now=()=>new Date().toISOString().replace(/\.\d+Z$/,'Z');
-const paused=()=>db.prepare("select value from settings where key='paused'").get().value==='1';
-const subs=new Set(),ping=()=>subs.forEach(r=>r.write('data: x\n\n'));
-setInterval(()=>subs.forEach(r=>r.write(': ping\n\n')),25000);
-app.get('/api/menu',(q,r)=>r.json({
-  ...db.prepare('select e.name event,b.name bar from events e join bars b on b.event_id=e.id where e.id=1').get(),
-  paused: paused(),
-  items: db.prepare(`
-    select id,name,category,price_cents,has_alcohol,image_url
-    from menu_items
-    where active=1 AND has_alcohol=0
-    order by id
-  `).all()
-    
-  app.get('/api/refreshments', async (q, r) => {
-  try {
-    const result = await pool.query(`
-      SELECT id, name, category, price_cents, image_url
-      FROM refreshments_catalog
-      WHERE active = TRUE
-      ORDER BY id
-    `);
 
-    r.json({ items: result.rows });
+const app = express();
+app.use(express.json({ limit: '20kb' }));
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY'
+  });
+
+  if (BASE.startsWith('https://')) {
+    res.set('Strict-Transport-Security', 'max-age=15552000');
+  }
+
+  if (req.path.startsWith('/api/')) {
+    res.set('Cache-Control', 'no-store');
+  }
+
+  next();
+});
+
+const now = () => new Date().toISOString();
+
+async function isPaused() {
+  const result = await pool.query(
+    "SELECT value FROM settings WHERE key = 'paused'"
+  );
+  return result.rows[0]?.value === '1';
+}
+
+// Live updates for staff and order board
+const subscribers = new Set();
+
+function ping() {
+  subscribers.forEach(res => res.write('data: update\n\n'));
+}
+
+setInterval(() => {
+  subscribers.forEach(res => res.write(': ping\n\n'));
+}, 25000);
+
+app.get('/api/stream', (req, res) => {
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive'
+  });
+
+  res.write('retry: 2000\n\n');
+  subscribers.add(res);
+
+  req.on('close', () => subscribers.delete(res));
+});
+
+// Mark a pending payment as paid.
+async function markPaid(client, paymentId, method, reference) {
+  const payment = await client.query(
+    "SELECT * FROM payments WHERE id = $1 FOR UPDATE",
+    [paymentId]
+  );
+
+  const p = payment.rows[0];
+
+  if (!p || p.status !== 'pending') return false;
+
+  await client.query(
+    `UPDATE payments
+     SET status = 'paid',
+         method = $1,
+         provider_ref = COALESCE($2, provider_ref),
+         paid_at = NOW()
+     WHERE id = $3`,
+    [method, reference || null, paymentId]
+  );
+
+  await client.query(
+    `UPDATE orders
+     SET status = 'received'
+     WHERE id = $1 AND status = 'awaiting_payment'`,
+    [p.order_id]
+  );
+
+  return true;
+}
+
+// Demo checkout only. No real money is processed.
+async function checkout(paymentId, returnUrl) {
+  if (PROVIDER !== 'mock') {
+    throw new Error('Real payment provider integration is not configured.');
+  }
+
+  const payment = await pool.query(
+    'SELECT amount_cents FROM payments WHERE id = $1',
+    [paymentId]
+  );
+
+  if (!payment.rows.length) throw new Error('Payment not found.');
+
+  return `${BASE}/mock-pay?p=${paymentId}&r=${encodeURIComponent(returnUrl)}`;
+}
+
+// Demo payment page
+app.get('/mock-pay', async (req, res) => {
+  try {
+    const paymentId = Number(req.query.p);
+    const returnUrl = String(req.query.r || '');
+
+    const expectedOrigin = new URL(BASE).origin;
+    const suppliedOrigin = new URL(returnUrl).origin;
+
+    if (
+      PROVIDER !== 'mock' ||
+      !Number.isInteger(paymentId) ||
+      suppliedOrigin !== expectedOrigin
+    ) {
+      return res.sendStatus(404);
+    }
+
+    const result = await pool.query(
+      "SELECT amount_cents FROM payments WHERE id = $1 AND status = 'pending'",
+      [paymentId]
+    );
+
+    if (!result.rows.length) return res.sendStatus(404);
+
+    const amount = (result.rows[0].amount_cents / 100).toFixed(2);
+
+    res.send(`<!doctype html>
+      <html lang="en">
+      <head>
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <link rel="stylesheet" href="/style.css">
+        <title>Demo payment</title>
+      </head>
+      <body>
+        <main>
+          <h1>Demo payment</h1>
+          <p class="muted">Test mode: no money moves.</p>
+          <p class="big">R${amount}</p>
+          <button class="cta" id="pay">Complete demo payment</button>
+          <p id="message"></p>
+        </main>
+        <script>
+          document.getElementById('pay').onclick = async () => {
+            const button = document.getElementById('pay');
+            button.disabled = true;
+            try {
+              const response = await fetch('/api/mock-pay/${paymentId}', {
+                method: 'POST'
+              });
+              if (!response.ok) throw new Error('Payment failed');
+              location.href = ${JSON.stringify(returnUrl)};
+            } catch (error) {
+              document.getElementById('message').textContent = error.message;
+              button.disabled = false;
+            }
+          };
+        </script>
+      </body>
+      </html>`);
   } catch (error) {
-    console.error('Refreshments catalogue error:', error);
-    r.status(500).json({
-      error: 'Refreshments catalogue unavailable'
-    });
+    res.sendStatus(404);
   }
 });
-}));
 
-// Marks a payment paid and releases the order to the bar. Webhooks and staff both call this.
-const markPaid=db.transaction((pid,method,ref)=>{
-  const p=db.prepare('select * from payments where id=?').get(pid);if(!p||p.status!=='pending')return false;
-  db.prepare("update payments set status='paid',method=?,provider_ref=coalesce(?,provider_ref),paid_at=? where id=?").run(method,ref||null,now(),pid);
-  db.prepare("update orders set status='received' where id=? and status='awaiting_payment'").run(p.order_id);return true;});
+app.post('/api/mock-pay/:id', async (req, res) => {
+  if (PROVIDER !== 'mock') return res.sendStatus(404);
 
-// PAYMENT PROVIDER HOOK: returns the URL the guest is sent to in order to pay.
-// 'mock' is a fake demo page. For Yoco/PayFast/Peach/Paystack, replace the throw with the provider's
-// "create checkout" call (amount, success/return URL, your payment id as metadata), return its redirect URL,
-// then verify its webhook in /api/webhook and call markPaid(paymentId,'card',providerRef).
-async function checkout(pid,cents,no,ret){
-  if(PROVIDER==='mock')return `${BASE}/mock-pay?p=${pid}&r=${encodeURIComponent(ret)}`;
-  throw new Error('Payment provider not set up yet: see checkout() in server.js');}
-app.post('/api/webhook',(q,r)=>r.sendStatus(501)); // TODO: verify provider signature, then markPaid(...)
+  const client = await pool.connect();
 
-app.get('/mock-pay',(q,r)=>{const p=db.prepare('select amount_cents a from payments where id=?').get(+q.query.p),ret=String(q.query.r||'');
-  if(PROVIDER!=='mock'||!p||!ret.startsWith(BASE))return r.sendStatus(404);
-  r.send(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet href=/style.css><main><h1>Demo payment</h1><p class=muted>Test mode: no money moves.</p><p class=big>R${(p.a/100).toFixed(2)}</p><button class=cta id=b>Pay (demo)</button></main><script>b.onclick=async()=>{await fetch('/api/mock-pay/${+q.query.p}',{method:'POST'});location=${JSON.stringify(ret).replace(/</g,'\\u003c')}}</script>`);});
-app.post('/api/mock-pay/:id',(q,r)=>{if(PROVIDER!=='mock')return r.sendStatus(404);markPaid(+q.params.id,'card','mock');ping();r.json({ok:1});});
+  try {
+    await client.query('BEGIN');
 
-app.get('/api/menu',(q,r)=>r.json({...db.prepare('select e.name event,b.name bar from events e join bars b on b.event_id=e.id where e.id=1').get(),paused:paused(),
-  items:db.prepare('select id,name,category,price_cents,has_alcohol from menu_items where active=1 order by id').all()}));
+    const paid = await markPaid(
+      client,
+      req.params.id,
+      'card',
+      'mock'
+    );
 
-app.post('/api/orders',async(q,r)=>{try{
-  const {channel,items,age_confirmed}=q.body||{},bad=m=>r.status(400).json({error:m});
-  if(!['qr','kiosk'].includes(channel))return bad('Bad channel');
-  if(paused())return r.status(503).json({error:'Ordering is paused. Please order at the bar.'});
-  if(age_confirmed!==true)return bad('Please confirm you are 18 or older');
-  if(!Array.isArray(items)||!items.length||items.length>30)return bad('Invalid order');
-  const get=db.prepare('select * from menu_items where id=? and active=1');let lines=[],tot=0,units=0;
-  for(const i of items){const m=get.get(Number(i.id)),qty=Number(i.qty);if(!m||!Number.isInteger(qty)||qty<1||qty>20)return bad('Invalid item');lines.push([m,qty]);tot+=m.price_cents*qty;units+=qty;}
-  if(units>40)return bad('Too many items');
-  const token=crypto.randomBytes(12).toString('hex');
-  const res=db.transaction(()=>{ // prices always come from the database, never from the guest's phone
-    const no=db.prepare('select coalesce(max(order_no),0)+1 n from orders where event_id=1 and bar_id=1').get().n;
-    const o=db.prepare("insert into orders(event_id,bar_id,order_no,channel,age_confirmed,public_token,created_at) values(1,1,?,?,1,?,?)").run(no,channel,token,now()).lastInsertRowid;
-    lines.forEach(([m,qty])=>db.prepare('insert into order_items(order_id,menu_item_id,item_name,unit_price_cents,qty) values(?,?,?,?,?)').run(o,m.id,m.name,m.price_cents,qty));
-    const p=db.prepare("insert into payments(order_id,method,provider,amount_cents,status,paid_at) values(?,?,?,?,?,?)").run(o,'card',PROVIDER,tot,'pending',now()).lastInsertRowid;
-    return {no,p};})();
-  ping();const out={orderNo:res.no,total_cents:tot,token};
-  if(channel==='qr')out.payUrl=await checkout(res.p,tot,res.no,`${BASE}/status.html?t=${token}`);
-  r.json(out);
-}catch(e){console.error(e);r.status(500).json({error:'Something went wrong. Please order at the bar.'});}});
+    await client.query('COMMIT');
 
-app.get('/api/orders/:t',(q,r)=>{const o=db.prepare('select order_no,status from orders where public_token=?').get(q.params.t);o?r.json(o):r.sendStatus(404);});
-app.get('/api/board',(q,r)=>r.json({
-  ready:db.prepare("select order_no from orders where status='ready' order by ready_at").all().map(x=>x.order_no),
-  preparing:db.prepare("select order_no from orders where status in ('received','preparing') order by id").all().map(x=>x.order_no)}));
+    if (!paid) return res.status(409).json({ error: 'Payment is no longer pending.' });
 
-const staff=(q,r,n)=>{const a=Buffer.from(q.get('x-staff-pin')||''),b=Buffer.from(PIN);a.length===b.length&&crypto.timingSafeEqual(a,b)?n():r.sendStatus(401);};
-app.get('/api/staff/orders',staff,(q,r)=>r.json(db.prepare(`select o.id,o.order_no,o.channel,o.status,o.created_at,group_concat(oi.qty||' × '||oi.item_name,', ') items,max(m.has_alcohol) alcohol
-  from orders o join order_items oi on oi.order_id=o.id join menu_items m on m.id=oi.menu_item_id where o.status not in ('collected','cancelled') group by o.id order by o.created_at`).all()));
-app.get('/api/staff/menu',staff,(q,r)=>r.json({paused:paused(),items:db.prepare('select id,name,active from menu_items order by id').all()}));
-app.post('/api/staff/paused',staff,(q,r)=>{db.prepare("update settings set value=? where key='paused'").run(q.body.paused?'1':'0');ping();r.json({ok:1});});
-app.post('/api/staff/menu/:id',staff,(q,r)=>{db.prepare('update menu_items set active=? where id=?').run(q.body.active?1:0,+q.params.id);ping();r.json({ok:1});});
-app.post('/api/staff/orders/:id/:a',staff,(q,r)=>{
-  const o=db.prepare('select * from orders where id=?').get(+q.params.id);if(!o)return r.sendStatus(404);
-  const a=q.params.a,p=db.prepare('select * from payments where order_id=? order by id desc').get(o.id),t=now(),bad=m=>r.status(409).json({error:m||'Not allowed for this order'});
-  const T={start:['received','preparing','preparing_at'],ready:['preparing','ready','ready_at'],collect:['ready','collected','collected_at']};
-  if(a==='paid'){if(o.status!=='awaiting_payment'||!markPaid(p.id,'card','terminal'))return bad();}
-  else if(a==='cancel'){if(o.status!=='awaiting_payment')return bad();db.prepare("update orders set status='cancelled' where id=?").run(o.id);db.prepare("update payments set status='failed' where id=?").run(p.id);}
-  else if(a==='refund'){if(!['received','preparing','ready'].includes(o.status))return bad();
-    db.transaction(()=>{db.prepare("update orders set status='cancelled' where id=?").run(o.id);db.prepare("update payments set status='refunded' where id=?").run(p.id);
-      db.prepare('insert into refunds(payment_id,amount_cents,reason,created_at) values(?,?,?,?)').run(p.id,p.amount_cents,'cancelled by staff',t);})();} // records the refund; money goes back via your provider dashboard
-  else if(T[a]){const [from,to,col]=T[a];if(o.status!==from)return bad();
-    const alc=db.prepare('select 1 from order_items oi join menu_items m on m.id=oi.menu_item_id where oi.order_id=? and m.has_alcohol=1').get(o.id);
-    if(a==='collect'&&alc&&q.body.id_checked!==true)return bad('Check ID before handing over alcohol');
-    db.prepare(`update orders set status=?,${col}=?,id_checked=? where id=?`).run(to,t,a==='collect'&&alc?1:o.id_checked,o.id);}
-  else return r.sendStatus(404);
-  ping();r.json({ok:1});});
+    ping();
+    res.json({ ok: true });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error(error);
+    res.status(500).json({ error: 'Could not complete demo payment.' });
+  } finally {
+    client.release();
+  }
+});
 
-app.use(express.static(__dirname+'/public'));
-app.listen(PORT,()=>{console.log(`Running at ${BASE}  (payments: ${PROVIDER})`);if(PIN==='1234')console.log('WARNING: set a real STAFF_PIN before using this at an event');});
+// Menu used by the ordering page
+app.get('/api/menu', async (req, res) => {
+  try {
+    const [event, items, paused] = await Promise.all([
+      pool.query(
+        `SELECT e.name AS event, b.name AS bar
+         FROM events e
+         JOIN bars b ON b.event_id = e.id
+         WHERE e.id = 1`
+      ),
+      pool.query(
+        `SELECT id, name, category, price_cents, image_url
+         FROM menu_items
+         WHERE event_id = 1 AND active = TRUE
+         ORDER BY id`
+      ),
+      isPaused()
+    ]);
+
+    res.json({
+      ...(event.rows[0] || { event: 'Millennium Festival', bar: 'Festival Refreshments' }),
+      paused,
+      items: items.rows
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load the menu.' });
+  }
+});
+
+// Catalogue used by the refreshments page
+app.get('/api/refreshments', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, category, price_cents, image_url
+       FROM menu_items
+       WHERE event_id = 1 AND active = TRUE
+       ORDER BY id`
+    );
+
+    res.json({ items: result.rows });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load refreshments.' });
+  }
+});
+
+// Create an order
+app.post('/api/orders', async (req, res) => {
+  const { channel, items } = req.body || {};
+
+  if (!['qr', 'kiosk'].includes(channel)) {
+    return res.status(400).json({ error: 'Invalid order channel.' });
+  }
+
+  if (!Array.isArray(items) || !items.length || items.length > 30) {
+    return res.status(400).json({ error: 'Invalid order.' });
+  }
+
+  const quantities = new Map();
+
+  for (const item of items) {
+    const id = String(item.id);
+    const qty = Number(item.qty);
+
+    if (!/^\d+$/.test(id) || !Number.isInteger(qty) || qty < 1 || qty > 20) {
+      return res.status(400).json({ error: 'Invalid item.' });
+    }
+
+    quantities.set(id, (quantities.get(id) || 0) + qty);
+  }
+
+  const units = [...quantities.values()].reduce((sum, qty) => sum + qty, 0);
+
+  if (units > 40 || [...quantities.values()].some(qty => qty > 20)) {
+    return res.status(400).json({ error: 'Too many items.' });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const paused = await client.query(
+      "SELECT value FROM settings WHERE key = 'paused'"
+    );
+
+    if (paused.rows[0]?.value === '1') {
+      await client.query('ROLLBACK');
+      return res.status(503).json({
+        error: 'Ordering is paused. Please order at the bar.'
+      });
+    }
+
+    const ids = [...quantities.keys()];
+
+    const menu = await client.query(
+      `SELECT id, name, price_cents
+       FROM menu_items
+       WHERE id = ANY($1::bigint[])
+         AND event_id = 1
+         AND active = TRUE`,
+      [ids]
+    );
+
+    if (menu.rows.length !== ids.length) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'One or more items are unavailable.' });
+    }
+
+    let total = 0;
+
+    for (const item of menu.rows) {
+      total += item.price_cents * quantities.get(String(item.id));
+    }
+
+    if (!Number.isSafeInteger(total)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Order total is invalid.' });
+    }
+
+    // Prevent two simultaneous orders receiving the same order number.
+    await client.query('SELECT pg_advisory_xact_lock(1, 1)');
+
+    const number = await client.query(
+      `SELECT COALESCE(MAX(order_no), 0) + 1 AS next_no
+       FROM orders
+       WHERE event_id = 1 AND bar_id = 1`
+    );
+
+    const orderNo = number.rows[0].next_no;
+    const token = crypto.randomBytes(16).toString('hex');
+
+    const order = await client.query(
+      `INSERT INTO orders
+       (event_id, bar_id, order_no, channel, public_token, created_at)
+       VALUES (1, 1, $1, $2, $3, NOW())
+       RETURNING id`,
+      [orderNo, channel, token]
+    );
+
+    const orderId = order.rows[0].id;
+
+    for (const item of menu.rows) {
+      await client.query(
+        `INSERT INTO order_items
+         (order_id, menu_item_id, item_name, unit_price_cents, qty)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          orderId,
+          item.id,
+          item.name,
+          item.price_cents,
+          quantities.get(String(item.id))
+        ]
+      );
+    }
+
+    const payment = await client.query(
+      `INSERT INTO payments
+       (order_id, method, provider, amount_cents, status)
+       VALUES ($1, 'card', $2, $3, 'pending')
+       RETURNING id`,
+      [orderId, PROVIDER, total]
+    );
+
+    await client.query('COMMIT');
+
+    const output = {
+      orderNo,
+      total_cents: total,
+      token
+    };
+
+    if (channel === 'qr') {
+      output.payUrl = await checkout(
+        payment.rows[0].id,
+        `${BASE}/status.html?t=${token}`
+      );
+    }
+
+    ping();
+    res.json(output);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error(error);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  } finally {
+    client.release();
+  }
+});
+
+// Public order status
+app.get('/api/orders/:token', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT order_no, status FROM orders WHERE public_token = $1',
+      [req.params.token]
+    );
+
+    result.rows.length
+      ? res.json(result.rows[0])
+      : res.sendStatus(404);
+  } catch (error) {
+    console.error(error);
+    res.sendStatus(500);
+  }
+});
+
+// Public order board
+app.get('/api/board', async (req, res) => {
+  try {
+    const [ready, preparing] = await Promise.all([
+      pool.query(
+        "SELECT order_no FROM orders WHERE status = 'ready' ORDER BY ready_at"
+      ),
+      pool.query(
+        `SELECT order_no FROM orders
+         WHERE status IN ('received', 'preparing')
+         ORDER BY id`
+      )
+    ]);
+
+    res.json({
+      ready: ready.rows.map(row => row.order_no),
+      preparing: preparing.rows.map(row => row.order_no)
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load the order board.' });
+  }
+});
+
+// Staff authentication
+function staff(req, res, next) {
+  const supplied = Buffer.from(req.get('x-staff-pin') || '');
+  const expected = Buffer.from(PIN);
+
+  if (
+    supplied.length === expected.length &&
+    crypto.timingSafeEqual(supplied, expected)
+  ) {
+    return next();
+  }
+
+  return res.sendStatus(401);
+}
+
+// Staff orders
+app.get('/api/staff/orders', staff, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT o.id, o.order_no, o.channel, o.status, o.created_at,
+              STRING_AGG(
+                oi.qty::text || ' × ' || oi.item_name,
+                ', ' ORDER BY oi.id
+              ) AS items
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.status NOT IN ('collected', 'cancelled')
+       GROUP BY o.id
+       ORDER BY o.created_at`
+    );
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load staff orders.' });
+  }
+});
+
+// Staff menu
+app.get('/api/staff/menu', staff, async (req, res) => {
+  try {
+    const [paused, items] = await Promise.all([
+      isPaused(),
+      pool.query(
+        'SELECT id, name, active FROM menu_items WHERE event_id = 1 ORDER BY id'
+      )
+    ]);
+
+    res.json({ paused, items: items.rows });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not load staff menu.' });
+  }
+});
+
+// Pause or resume ordering
+app.post('/api/staff/paused', staff, async (req, res) => {
+  try {
+    await pool.query(
+      `UPDATE settings SET value = $1 WHERE key = 'paused'`,
+      [req.body.paused ? '1' : '0']
+    );
+
+    ping();
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not update ordering status.' });
+  }
+});
+
+// Activate or deactivate a menu item
+app.post('/api/staff/menu/:id', staff, async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE menu_items SET active = $1 WHERE id = $2 AND event_id = 1',
+      [!!req.body.active, req.params.id]
+    );
+
+    ping();
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Could not update menu item.' });
+  }
+});
+
+// Staff order actions
+app.post('/api/staff/orders/:id/:action', staff, async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const result = await client.query(
+      'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+      [req.params.id]
+    );
+
+    const order = result.rows[0];
+
+    if (!order) {
+      await client.query('ROLLBACK');
+      return res.sendStatus(404);
+    }
+
+    const paymentResult = await client.query(
+      'SELECT * FROM payments WHERE order_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE',
+      [order.id]
+    );
+
+    const payment = paymentResult.rows[0];
+    const action = req.params.action;
+
+    if (action === 'paid') {
+      const paid = payment && await markPaid(
+        client,
+        payment.id,
+        'card',
+        'terminal'
+      );
+
+      if (order.status !== 'awaiting_payment' || !paid) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Payment cannot be marked paid.' });
+      }
+    } else if (action === 'cancel') {
+      if (order.status !== 'awaiting_payment' || !payment) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This order cannot be cancelled.' });
+      }
+
+      await client.query(
+        "UPDATE orders SET status = 'cancelled' WHERE id = $1",
+        [order.id]
+      );
+
+      await client.query(
+        "UPDATE payments SET status = 'failed' WHERE id = $1 AND status = 'pending'",
+        [payment.id]
+      );
+    } else if (action === 'refund') {
+      if (
+        !['received', 'preparing', 'ready'].includes(order.status) ||
+        !payment ||
+        payment.status !== 'paid'
+      ) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This order cannot be refunded.' });
+      }
+
+      await client.query(
+        "UPDATE orders SET status = 'cancelled' WHERE id = $1",
+        [order.id]
+      );
+
+      await client.query(
+        "UPDATE payments SET status = 'refunded' WHERE id = $1",
+        [payment.id]
+      );
+
+      await client.query(
+        `INSERT INTO refunds (payment_id, amount_cents, reason)
+         VALUES ($1, $2, $3)`,
+        [payment.id, payment.amount_cents, 'Cancelled by staff']
+      );
+    } else {
+      const transitions = {
+        start: ['received', 'preparing', 'preparing_at'],
+        ready: ['preparing', 'ready', 'ready_at'],
+        collect: ['ready', 'collected', 'collected_at']
+      };
+
+      const transition = transitions[action];
+
+      if (!transition || order.status !== transition[0]) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'This action is not allowed.' });
+      }
+
+      await client.query(
+        `UPDATE orders SET status = $1, ${transition[2]} = NOW() WHERE id = $2`,
+        [transition[1], order.id]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    ping();
+    res.json({ ok: true });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error(error);
+    res.status(500).json({ error: 'Could not update the order.' });
+  } finally {
+    client.release();
+  }
+});
+
+// Serve the website
+app.use(express.static(__dirname + '/public'));
+
+async function start() {
+  try {
+    await pool.query('SELECT 1');
+    console.log('Connected to PostgreSQL database.');
+
+    app.listen(PORT, () => {
+      console.log(`Millennium Festival website running on port ${PORT}.`);
+
+      if (PIN === '1234') {
+        console.warn('WARNING: Set a private STAFF_PIN in your environment.');
+      }
+
+      if (PROVIDER === 'mock') {
+        console.warn('DEMO CHECKOUT ONLY: no real payments are processed.');
+      }
+    });
+  } catch (error) {
+    console.error('Database connection failed:', error.message);
+    process.exit(1);
+  }
+}
+
+start();

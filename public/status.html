@@ -1,5 +1,43 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><title>Your order</title></head><body><main id="app" class="wide"></main><script src="lib.js"></script><script>
-const t=new URLSearchParams(location.search).get('t'),L={awaiting_payment:'Waiting for payment',received:'Order received',preparing:'Being prepared',ready:'Ready! Head to the collection point and have ID ready.',collected:'Collected. Enjoy!',cancelled:'Cancelled. Please ask at the bar.'};
-live(async()=>{try{const o=await api('/api/orders/'+t);document.body.className=o.status;
-  $('app').replaceChildren(h('p',{class:'muted'},'Your order number'),h('div',{class:'num'},'#'+o.order_no),h('h2',{},L[o.status]||o.status));}catch(e){$('app').textContent='Order not found.';}});
-</script></body></html>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+  <title>Your Order | Millennium Festival</title>
+</head>
+<body>
+<main id="app" class="wide"></main>
+
+<script src="lib.js"></script>
+<script>
+const t = new URLSearchParams(location.search).get('t');
+
+const L = {
+  awaiting_payment:'Waiting for payment',
+  received:'Order received',
+  preparing:'Your refreshments are being prepared',
+  ready:'Your order is ready! Please visit the collection point.',
+  collected:'Order collected. Enjoy!',
+  cancelled:'Order cancelled. Please ask at the counter.'
+};
+
+live(async () => {
+  try {
+    const o = await api('/api/orders/' + encodeURIComponent(t));
+    document.body.className = o.status;
+
+    $('app').replaceChildren(
+      h('p', {class:'muted'}, 'Your Millennium Festival order number'),
+      h('div', {class:'num'}, '#' + o.order_no),
+      h('h2', {}, L[o.status] || o.status)
+    );
+  } catch (e) {
+    $('app').textContent = 'Order not found.';
+  }
+});
+</script>
+</body>
+</html>
+

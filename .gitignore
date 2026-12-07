@@ -8,3 +8,4 @@ qr/
 backups/
 data/
 .DS_Store
+bar.db

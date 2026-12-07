@@ -1,4 +1,39 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><title>Now ready</title></head><body><main class="wide"><h2 class="muted">READY TO COLLECT</h2><div id="r"></div><h3 class="muted">PREPARING</h3><div id="p"></div></main><script src="lib.js"></script><script>
-// Put this page full-screen on the TV at the collection point
-live(async()=>{const b=await api('/api/board');$('r').replaceChildren(...b.ready.map(n=>h('span',{class:'n g'},'#'+n)));$('p').replaceChildren(...b.preparing.map(n=>h('span',{class:'n'},'#'+n)));});
-</script></body></html>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+  <title>Collection Board | Millennium Festival</title>
+</head>
+<body>
+<main class="wide">
+  <h1>Millennium Festival</h1>
+  <h2 class="muted">READY TO COLLECT</h2>
+  <div id="r"></div>
+
+  <h3 class="muted">PREPARING</h3>
+  <div id="p"></div>
+</main>
+
+<script src="lib.js"></script>
+<script>
+live(async () => {
+  try {
+    const b = await api('/api/board');
+
+    $('r').replaceChildren(
+      ...b.ready.map(n => h('span', {class:'n g'}, '#' + n))
+    );
+
+    $('p').replaceChildren(
+      ...b.preparing.map(n => h('span', {class:'n'}, '#' + n))
+    );
+  } catch (e) {
+    $('r').textContent = 'Collection board temporarily unavailable.';
+  }
+});
+</script>
+</body>
+</html>

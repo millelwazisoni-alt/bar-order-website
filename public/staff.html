@@ -1,16 +1,124 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🍺%3C/text%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"><title>Staff</title></head><body><main id="app"></main><script src="lib.js"></script><script>
-let pin=sessionStorage.pin||'';
-async function call(p,body){for(;;){if(!pin){const x=prompt('Staff PIN');if(x===null)throw new Error('PIN needed');pin=x;sessionStorage.pin=x;}
-  try{return await api(p,{method:body?'POST':'GET',body,headers:{'x-staff-pin':pin}});}catch(e){if(e.status===401){pin='';sessionStorage.pin='';continue;}throw e;}}}
-const A={awaiting_payment:[['Card approved','paid'],['Cancel','cancel']],received:[['Start','start'],['Refund','refund']],preparing:[['Ready','ready'],['Refund','refund']],ready:[['Collected','collect'],['Refund','refund']]};
-async function act(x,a){const body={};
-  if(a==='collect'&&x.alcohol){if(!confirm('Have you checked ID?'))return;body.id_checked=true;}
-  if(a==='refund'&&!confirm('Cancel and mark refunded? Return the money from your payment provider dashboard.'))return;
-  try{await call('/api/staff/orders/'+x.id+'/'+a,body);}catch(e){alert(e.message);}}
-live(async()=>{try{const [o,m]=await Promise.all([call('/api/staff/orders'),call('/api/staff/menu')]);
-  $('app').replaceChildren(h('h1',{},'Orders ('+o.length+')'),
-   h('button',{class:'sm',onclick:()=>call('/api/staff/paused',{paused:!m.paused})},m.paused?'Resume online orders':'Pause online orders'),
-   ...o.map(x=>h('div',{class:'row wrap'},h('b',{},'#'+x.order_no+' · '+x.status.replace('_',' ')+' · '+x.channel),h('div',{class:'muted',style:'width:100%'},x.items+(x.alcohol?' · check ID':'')),
-     ...(A[x.status]||[]).map(([l,a],i)=>h('button',{class:'sm'+(i?'':' go'),onclick:()=>act(x,a)},l)))),
-   h('h2',{},'Menu availability'),...m.items.map(i=>h('label',{class:'row'},i.name,h('input',{type:'checkbox',checked:!!i.active,onchange:e=>call('/api/staff/menu/'+i.id,{active:e.target.checked})}))));}catch(e){}});
-</script></body></html>
+
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+  <title>Staff | Millennium Festival</title>
+</head>
+<body>
+<main id="app"></main>
+
+<script src="lib.js"></script>
+<script>
+let pin = sessionStorage.pin || '';
+
+async function call(p, body) {
+  for (;;) {
+    if (!pin) {
+      const x = prompt('Staff PIN');
+      if (x === null) throw new Error('PIN needed');
+      pin = x;
+      sessionStorage.pin = x;
+    }
+
+    try {
+      return await api(p, {
+        method:body ? 'POST' : 'GET',
+        body,
+        headers:{'x-staff-pin':pin}
+      });
+    } catch (e) {
+      if (e.status === 401) {
+        pin = '';
+        sessionStorage.removeItem('pin');
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
+const A = {
+  awaiting_payment:[['Payment received','paid'],['Cancel','cancel']],
+  received:[['Start','start'],['Refund','refund']],
+  preparing:[['Ready','ready'],['Refund','refund']],
+  ready:[['Collected','collect'],['Refund','refund']]
+};
+
+async function act(x, a) {
+  if (a === 'refund' &&
+      !confirm('Cancel and mark refunded? Return the money through your payment provider dashboard.')) {
+    return;
+  }
+
+  if (a === 'cancel' &&
+      !confirm('Cancel this order?')) {
+    return;
+  }
+
+  try {
+    await call('/api/staff/orders/' + x.id + '/' + a, {});
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+live(async () => {
+  try {
+    const [o, m] = await Promise.all([
+      call('/api/staff/orders'),
+      call('/api/staff/menu')
+    ]);
+
+    $('app').replaceChildren(
+      h('h1', {}, 'Festival Orders (' + o.length + ')'),
+
+      h('button', {
+        class:'sm',
+        onclick:() => call('/api/staff/paused', {
+          paused:!m.paused
+        })
+      }, m.paused ? 'Resume online orders' : 'Pause online orders'),
+
+      ...o.map(x => h('div', {class:'row wrap'},
+        h('b', {}, '#' + x.order_no + ' · ' +
+          x.status.replace('_',' ') + ' · ' + x.channel),
+
+        h('div', {
+          class:'muted',
+          style:'width:100%'
+        }, x.items),
+
+        ...(A[x.status] || []).map(([label, action], i) =>
+          h('button', {
+            class:'sm' + (i ? '' : ' go'),
+            onclick:() => act(x, action)
+          }, label)
+        )
+      )),
+
+      h('h2', {}, 'Refreshments availability'),
+
+      ...m.items.map(i =>
+        h('label', {class:'row'},
+          i.name,
+          h('input', {
+            type:'checkbox',
+            checked:!!i.active,
+            onchange:e => call('/api/staff/menu/' + i.id, {
+              active:e.target.checked
+            })
+          })
+        )
+      )
+    );
+  } catch (e) {
+    $('app').textContent = 'Unable to load staff dashboard.';
+  }
+});
+</script>
+</body>
+</html>

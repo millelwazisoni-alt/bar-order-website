@@ -10,6 +10,7 @@
   "dependencies": {
     "better-sqlite3": "^11.3.0",
     "express": "^4.19.2",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4"
   },
   "description": "QR order-and-collect website for event bars (no app download)",
