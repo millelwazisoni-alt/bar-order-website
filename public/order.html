@@ -5,8 +5,177 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="style.css">
-  <title>Order Refreshments | Millennium Festival</title>
+ <title>Order Refreshments | Millennium Festival</title>
+
+  <style>
+    body {
+      background: #f4e8d3;
+      color: #172d26;
+      margin: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    #app {
+      max-width: 1100px;
+      margin: auto;
+      padding: 30px 18px 50px;
+    }
+
+    .page-heading {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .page-heading h1 {
+      font-size: 32px;
+      margin-bottom: 8px;
+    }
+
+    .muted {
+      color: #756c60;
+    }
+
+    .catalogue {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 22px;
+    }
+
+    .product-card {
+      background: #fffaf1;
+      border: 1px solid #e5d7c2;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .product-image {
+      height: 200px;
+      background: #e8ddca;
+      overflow: hidden;
+    }
+
+    .product-image img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .image-placeholder {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      font-size: 60px;
+    }
+
+    .product-details {
+      padding: 16px;
+    }
+
+    .product-details h3 {
+      margin: 0 0 7px;
+    }
+
+    .category {
+      color: #756c60;
+      font-size: 14px;
+      margin: 0 0 12px;
+    }
+
+    .price {
+      color: #d8752e;
+      font-size: 19px;
+      font-weight: bold;
+      margin: 0 0 16px;
+    }
+
+    .qty {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .qty button {
+      width: 38px;
+      height: 38px;
+      border: 0;
+      border-radius: 9px;
+      background: #172d26;
+      color: white;
+      font-size: 22px;
+      cursor: pointer;
+    }
+
+    .qty button:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+    }
+
+    .qty span {
+      font-weight: bold;
+      min-width: 18px;
+      text-align: center;
+    }
+
+    .cart-summary {
+      margin-top: 30px;
+      padding: 22px;
+      background: #fffaf1;
+      border: 1px solid #e5d7c2;
+      border-radius: 16px;
+    }
+
+    .cart-total {
+      font-size: 24px;
+      font-weight: bold;
+      margin: 12px 0;
+    }
+
+    .cta {
+      width: 100%;
+      padding: 15px;
+      border: 0;
+      border-radius: 10px;
+      background: #172d26;
+      color: white;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .cta:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .warn {
+      background: #f8dfc7;
+      padding: 13px;
+      border-radius: 9px;
+      margin: 15px 0;
+    }
+
+    @media (max-width: 480px) {
+      #app {
+        padding: 20px 12px 35px;
+      }
+
+      .catalogue {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .product-image {
+        height: 145px;
+      }
+
+      .product-details {
+        padding: 12px;
+      }
+    }
+  </style>
 </head>
+
 <body>
 <main id="app"></main>
 
@@ -23,54 +192,99 @@ const total = () => M.items.reduce(
 const count = () => Object.values(cart).reduce((a, b) => a + b, 0);
 
 function draw() {
-  const t = total(), n = count();
+  const t = total();
+  const n = count();
 
-  $('app').replaceChildren(
+  const heading = h('header', {class:'page-heading'},
     h('h1', {}, 'REFRESH & RECHARGE'),
-    h('p', {class:'muted'}, 'Millennium Festival · Order and collect'),
+    h('p', {class:'muted'}, 'Millennium Festival · Choose your refreshments'),
+    h('p', {class:'muted'}, 'Select your drinks and add them to your order.')
+  );
+
+  const products = h('section', {class:'catalogue'});
+
+  M.items.forEach(i => {
+    const photo = h('div', {class:'product-image'});
+
+    if (i.image_url) {
+      const img = h('img', {
+        src: i.image_url,
+        alt: i.name,
+        loading: 'lazy',
+        onerror: () => {
+          photo.replaceChildren(
+            h('div', {class:'image-placeholder'}, '🥤')
+          );
+        }
+      });
+
+      photo.append(img);
+    } else {
+      photo.append(
+        h('div', {class:'image-placeholder'}, '🥤')
+      );
+    }
+
+    const qty = cart[i.id] || 0;
+
+    const card = h('article', {class:'product-card'},
+      photo,
+
+      h('div', {class:'product-details'},
+        h('h3', {}, i.name),
+        h('p', {class:'category'}, i.category || 'Refreshment'),
+        h('p', {class:'price'}, money(i.price_cents)),
+
+        h('div', {class:'qty'},
+          h('button', {
+            disabled: !qty,
+            'aria-label':'Remove one',
+            onclick:() => {
+              if (!--cart[i.id]) delete cart[i.id];
+              draw();
+            }
+          }, '−'),
+
+          h('span', {}, String(qty)),
+
+          h('button', {
+            disabled: M.paused || busy || qty >= 20,
+            'aria-label':'Add one',
+            onclick:() => {
+              cart[i.id] = (cart[i.id] || 0) + 1;
+              draw();
+            }
+          }, '+')
+        )
+      )
+    );
+
+    products.append(card);
+  });
+
+  const summary = h('section', {class:'cart-summary'},
+    h('h2', {}, 'Your order'),
+    h('p', {class:'muted'}, n + ' item(s) selected'),
+    h('div', {class:'cart-total'}, 'Total: ' + money(t)),
+
+    msg ? h('div', {class:'warn'}, msg) : '',
 
     M.paused
       ? h('div', {class:'warn'}, 'Online ordering is paused. Please visit the collection counter.')
       : '',
 
-    ...M.items.map(i => h('div', {class:'row'},
-      h('div', {},
-        h('b', {}, i.name),
-        h('div', {class:'muted'}, money(i.price_cents))
-      ),
-      h('div', {class:'qty'},
-        cart[i.id]
-          ? h('button', {
-              class:'sm',
-              'aria-label':'Remove one',
-              onclick:() => {
-                if (!--cart[i.id]) delete cart[i.id];
-                draw();
-              }
-            }, '−')
-          : '',
-        cart[i.id] ? h('span', {}, String(cart[i.id])) : '',
-        h('button', {
-          class:'sm go',
-          'aria-label':'Add one',
-          onclick:() => {
-            cart[i.id] = (cart[i.id] || 0) + 1;
-            draw();
-          }
-        }, '+')
-      )
-    )),
-
-    msg ? h('div', {class:'warn'}, msg) : '',
-
     h('button', {
       class:'cta',
       disabled:!n || busy || M.paused,
       onclick:submit
-    }, n
-      ? (kiosk ? 'Place order ' : 'Continue to payment ') + money(t)
-      : 'Add refreshments to start')
+    }, busy
+      ? 'Processing...'
+      : n
+        ? (kiosk ? 'Place order ' : 'Continue to payment ') + money(t)
+        : 'Add refreshments to start')
   );
+
+  $('app').replaceChildren(heading, products, summary);
 }
 
 async function submit() {
@@ -97,8 +311,8 @@ async function submit() {
 
     $('app').replaceChildren(
       h('h1', {}, 'Order #' + r.orderNo),
-      h('p', {class:'big'}, 'Total ' + money(r.total_cents)),
-      h('p', {id:'st'}, 'Complete payment at the collection counter.'),
+      h('p', {class:'cart-total'}, 'Total ' + money(r.total_cents)),
+      h('p', {id:'st'}, 'Your order has been received.'),
       h('button', {
         class:'cta',
         onclick:() => location.reload()
@@ -131,6 +345,7 @@ api('/api/menu').then(m => {
   draw();
 }).catch(e => {
   $('app').textContent = 'Refreshments are temporarily unavailable.';
+  console.error(e);
 });
 </script>
 </body>
