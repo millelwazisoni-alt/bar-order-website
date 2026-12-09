@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -23,15 +22,29 @@ const L = {
   cancelled:'Order cancelled. Please ask at the counter.'
 };
 
+const money = cents => 'R' + (cents / 100).toFixed(2);
+
 live(async () => {
   try {
     const o = await api('/api/orders/' + encodeURIComponent(t));
+
     document.body.className = o.status;
+
+    const items = (o.items || []).map(item =>
+      h('div', {class:'card'}, 
+        h('strong', {}, item.name),
+        h('p', {}, 'Quantity: ' + item.qty),
+        h('p', {}, 'Price: ' + money(item.unit_price_cents)),
+        h('p', {}, 'Subtotal: ' + money(item.unit_price_cents * item.qty))
+      )
+    );
 
     $('app').replaceChildren(
       h('p', {class:'muted'}, 'Your Millennium Festival order number'),
       h('div', {class:'num'}, '#' + o.order_no),
-      h('h2', {}, L[o.status] || o.status)
+      h('h2', {}, L[o.status] || o.status),
+      h('h3', {}, 'Your refreshments'),
+      ...items
     );
   } catch (e) {
     $('app').textContent = 'Order not found.';
@@ -40,4 +53,3 @@ live(async () => {
 </script>
 </body>
 </html>
-

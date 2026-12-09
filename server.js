@@ -416,7 +416,23 @@ app.post('/api/orders', async (req, res) => {
 app.get('/api/orders/:token', async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT order_no, status FROM orders WHERE public_token = $1',
+      `SELECT
+         o.order_no,
+         o.status,
+         COALESCE(
+           json_agg(
+             json_build_object(
+               'name', oi.item_name,
+               'qty', oi.qty,
+               'unit_price_cents', oi.unit_price_cents
+             )
+           ) FILTER (WHERE oi.id IS NOT NULL),
+           '[]'
+         ) AS items
+       FROM orders o
+       LEFT JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.public_token = $1
+       GROUP BY o.id`,
       [req.params.token]
     );
 
