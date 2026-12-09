@@ -34,8 +34,8 @@ live(async () => {
       h('div', {class:'card'}, 
         h('strong', {}, item.name),
         h('p', {}, 'Quantity: ' + item.qty),
-        h('p', {}, 'Price: ' + money(item.unit_price_cents)),
-        h('p', {}, 'Subtotal: ' + money(item.unit_price_cents * item.qty))
+        h('p', {}, 'Price: ' + formatPrice(item.unit_price_cents)),
+        h('p', {}, 'Subtotal: ' + formatPrice(item.unit_price_cents * item.qty))
       )
     );
 
