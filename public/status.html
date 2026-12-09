@@ -22,7 +22,7 @@ const L = {
   cancelled:'Order cancelled. Please ask at the counter.'
 };
 
-const money = cents => 'R' + (cents / 100).toFixed(2);
+const formatPrice = cents => 'R' + (cents / 100).toFixed(2);
 
 live(async () => {
   try {
