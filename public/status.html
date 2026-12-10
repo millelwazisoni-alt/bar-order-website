@@ -31,7 +31,10 @@ live(async () => {
     document.body.className = o.status;
 
     const items = (o.items || []).map(item =>
-      h('div', {class:'card'}, 
+      h('div', {
+  class:'card',
+  style:'background:#fffaf0;border:1px solid #d8c6a8;border-radius:12px;padding:18px;margin:12px 0;box-shadow:0 3px 10px rgba(23,45,38,0.08);'
+},
         h('strong', {}, item.name),
         h('p', {}, 'Quantity: ' + item.qty),
         h('p', {}, 'Price: ' + formatPrice(item.unit_price_cents)),
