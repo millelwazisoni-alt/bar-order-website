@@ -1,12 +1,10 @@
 
-
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#172d26">
-
   <title>Millennium Festival | Good Vibes. Zero Queues.</title>
 
   <style>
@@ -28,9 +26,8 @@
       color: #fff4df;
       background:
         linear-gradient(
-          90deg,
-          rgba(15,35,28,.92),
-          rgba(15,35,28,.48)
+          rgba(15,35,28,.60),
+          rgba(15,35,28,.60)
         ),
         url("https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1800&q=85")
         center/cover;
@@ -40,10 +37,8 @@
 
     nav {
       display: flex;
-      justify-content: space-between;
+      justify-content: center;
       align-items: center;
-      margin-bottom: auto;
-      gap: 15px;
     }
 
     .logo {
@@ -52,16 +47,14 @@
       letter-spacing: 2px;
     }
 
-    .tag {
-      color: #ff9d45;
-      font-size: 12px;
-      font-weight: bold;
-      letter-spacing: 2px;
-    }
-
     .hero-content {
-      max-width: 720px;
-      padding: 100px 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 60px 0;
     }
 
     .hero h1 {
@@ -162,31 +155,23 @@
         grid-template-columns: 1fr;
       }
 
-      .hero-content {
-        padding: 90px 0;
-      }
-
       .logo {
         font-size: 14px;
+        text-align: center;
       }
     }
   </style>
 </head>
 
 <body>
-
   <main>
-
     <section class="hero">
 
       <nav>
         <div class="logo">MILLENNIUM FESTIVAL</div>
-        <div class="tag">EVENT MODE</div>
       </nav>
 
       <div class="hero-content">
-
-        <div class="tag">GOOD TIMES START HERE</div>
 
         <h1>
           GOOD VIBES.<br>
@@ -204,15 +189,12 @@
         </a>
 
       </div>
-
     </section>
 
     <section class="steps">
-
       <h2>YOUR FESTIVAL. YOUR MOMENT.</h2>
 
       <div class="step-grid">
-
         <div class="step">
           <strong>01</strong>
           <h3>CHOOSE</h3>
@@ -230,17 +212,12 @@
           <h3>COLLECT</h3>
           <p>Watch the collection board for your number.</p>
         </div>
-
       </div>
-
     </section>
-
   </main>
 
   <footer>
     GOOD MUSIC. GREAT COMPANY. GREAT EXPERIENCES.
   </footer>
-
 </body>
 </html>
-
