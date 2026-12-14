@@ -1,5 +1,4 @@
 
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -83,7 +82,7 @@ live(async () => {
         })
       }, m.paused ? 'Resume online orders' : 'Pause online orders'),
 
-      ...o.map(x => h('div', {class:'row wrap'},
+      ...o.sort((a, b) => Number(b.order_no) - Number(a.order_no)).map(x => h('div', {class:'row wrap'},
         h('b', {}, '#' + x.order_no + ' · ' +
           x.status.replace('_',' ') + ' · ' + x.channel),
 
