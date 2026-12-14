@@ -6,6 +6,47 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="style.css">
   <title>Staff | Millennium Festival</title>
+
+
+<style>
+  .orders-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    padding: 15px;
+    align-items: start;
+  }
+
+  .order-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    min-width: 0;
+    padding: 18px;
+    background: #fffaf0;
+    border: 1px solid #d8c6a8;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px rgba(23,45,38,0.08);
+  }
+
+  .order-card button {
+    min-height: 42px;
+  }
+
+  @media (min-width: 1100px) {
+    .orders-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .orders-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
 </head>
 <body>
 <main id="app"></main>
@@ -82,7 +123,8 @@ live(async () => {
         })
       }, m.paused ? 'Resume online orders' : 'Pause online orders'),
 
-      ...o.sort((a, b) => Number(b.order_no) - Number(a.order_no)).map(x => h('div', {class:'row wrap'},
+      h('div', {class:'orders-grid'},
+  ...o.sort((a, b) => Number(b.order_no) - Number(a.order_no)).map(x => h('div', {class:'order-card'},
         h('b', {}, '#' + x.order_no + ' · ' +
           x.status.replace('_',' ') + ' · ' + x.channel),
 
@@ -97,7 +139,7 @@ live(async () => {
             onclick:() => act(x, action)
           }, label)
         )
-      )),
+      ))),
 
       h('h2', {}, 'Refreshments availability'),
 
