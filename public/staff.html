@@ -9,42 +9,74 @@
 
 
 <style>
+.orders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 15px;
+  align-items: stretch;
+}
+
+.order-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  background: #20212b;
+  color: #f4e8d3;
+  border: 1px solid #30313d;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+}
+
+.order-number {
+  font-size: 22px;
+  font-weight: bold;
+  color: #ffffff;
+}
+
+.order-status {
+  display: inline-block;
+  padding: 8px 10px;
+  background: #30313d;
+  color: #f4e8d3;
+  border-radius: 7px;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+
+.order-channel {
+  color: #c5c1bb;
+  font-size: 13px;
+}
+
+.order-items {
+  padding: 12px;
+  background: #292a35;
+  border-radius: 8px;
+  color: #f4e8d3;
+  font-size: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.order-card button {
+  min-height: 42px;
+}
+
+@media (min-width: 1100px) {
   .orders-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    padding: 15px;
-    align-items: start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
 
-  .order-card {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    min-width: 0;
-    padding: 18px;
-    background: #fffaf0;
-    border: 1px solid #d8c6a8;
-    border-radius: 12px;
-    box-shadow: 0 3px 10px rgba(23,45,38,0.08);
+@media (max-width: 600px) {
+  .orders-grid {
+    grid-template-columns: 1fr;
   }
-
-  .order-card button {
-    min-height: 42px;
-  }
-
-  @media (min-width: 1100px) {
-    .orders-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 600px) {
-    .orders-grid {
-      grid-template-columns: 1fr;
-    }
-  }
+}
 </style>
 
 </head>
@@ -125,13 +157,21 @@ live(async () => {
 
       h('div', {class:'orders-grid'},
   ...o.sort((a, b) => Number(b.order_no) - Number(a.order_no)).map(x => h('div', {class:'order-card'},
-        h('b', {}, '#' + x.order_no + ' · ' +
-          x.status.replace('_',' ') + ' · ' + x.channel),
+       h('div', {class:'order-number'},
+  'ORDER #' + x.order_no
+),
 
-        h('div', {
-          class:'muted',
-          style:'width:100%'
-        }, x.items),
+h('div', {class:'order-status'},
+  x.status.replace('_', ' ')
+),
+
+h('div', {class:'order-channel'},
+  'Channel: ' + x.channel
+),
+
+h('div', {class:'order-items'},
+  x.items || 'No item details available'
+),
 
         ...(A[x.status] || []).map(([label, action], i) =>
           h('button', {
