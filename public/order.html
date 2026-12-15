@@ -206,24 +206,7 @@ h('p', {class:'muted'}, 'Select your drinks and add them to your order.')
   M.items.forEach(i => {
     const photo = h('div', {class:'product-image'});
 
-    if (i.image_url) {
-      const img = h('img', {
-        src: i.image_url,
-        alt: i.name,
-        loading: 'lazy',
-        onerror: () => {
-          photo.replaceChildren(
-            h('div', {class:'image-placeholder'}, '🥤')
-          );
-        }
-      });
-
-      photo.append(img);
-    } else {
-      photo.append(
-        h('div', {class:'image-placeholder'}, '🥤')
-      );
-    }
+    
 
     const qty = cart[i.id] || 0;
 
